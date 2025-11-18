@@ -134,49 +134,144 @@ Each voice note can be automatically synced to create:
 
 ### Environment Variables
 
-Create a `.env.local` file in the root directory:
+Copy `.env.example` to `.env.local` and fill in your credentials:
+
+```bash
+cp .env.example .env.local
+```
+
+#### Required Environment Variables
+
+1. **OpenAI API Key** (Get from https://platform.openai.com/api-keys)
+   ```env
+   NEXT_PUBLIC_OPENAI_API_KEY=sk-proj-your-key-here
+   ```
+
+2. **Clerk Authentication** (Get from https://dashboard.clerk.com)
+   ```env
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your-key-here
+   CLERK_SECRET_KEY=sk_test_your-key-here
+   ```
+
+3. **Database** (Vercel Postgres or any PostgreSQL database)
+   ```env
+   DATABASE_URL=postgres://user:password@host:5432/database?sslmode=require
+   ```
+
+#### Model Configuration
+
+The app uses cost-effective GPT-5 Nano for AI analysis:
 
 ```env
-NEXT_PUBLIC_OPENAI_API_KEY=your_openai_api_key
-SALESFORCE_CLIENT_ID=your_salesforce_client_id
-SALESFORCE_CLIENT_SECRET=your_salesforce_client_secret
-HUBSPOT_API_KEY=your_hubspot_api_key
-PIPEDRIVE_API_KEY=your_pipedrive_api_key
+OPENAI_ANALYSIS_MODEL=gpt-5-nano-2025-08-07
+OPENAI_WHISPER_MODEL=whisper-1
 ```
 
 ### API Integration
 
-Currently, the app uses mock services for demonstration. To enable real integrations:
+The app now uses **real OpenAI APIs** with automatic fallback to mock data if API keys are not configured:
 
-1. **Transcription**: Update `lib/services/transcription.ts` with your preferred API (OpenAI Whisper, AssemblyAI, etc.)
-2. **AI Analysis**: Update `lib/services/ai-analysis.ts` with OpenAI or Anthropic Claude API
-3. **CRM**: Update `lib/services/crm-integration.ts` with actual OAuth flows and API calls
+1. **✅ Transcription**: Integrated with OpenAI Whisper API (`lib/services/transcription.ts`)
+2. **✅ AI Analysis**: Integrated with GPT-5 Nano (`lib/services/ai-analysis.ts`)
+3. **🔄 CRM**: Framework ready for OAuth implementation (`lib/services/crm-integration.ts`)
+
+## Deployment
+
+### Deploy to Vercel (Recommended)
+
+1. **Fork or Clone the Repository**
+   ```bash
+   git clone <repository-url>
+   cd yappnotes
+   ```
+
+2. **Install Dependencies**
+   ```bash
+   npm install
+   ```
+
+3. **Set up Clerk Authentication**
+   - Go to https://dashboard.clerk.com
+   - Create a new application
+   - Copy your publishable and secret keys
+   - Add to `.env.local`
+
+4. **Set up OpenAI API**
+   - Go to https://platform.openai.com/api-keys
+   - Create a new API key
+   - Add to `.env.local`
+
+5. **Deploy to Vercel**
+   ```bash
+   npm install -g vercel
+   vercel
+   ```
+
+6. **Set up Vercel Postgres**
+   - In Vercel Dashboard → Storage → Create Database → Postgres
+   - Copy connection string to environment variables
+   - Run migrations:
+     ```bash
+     npx prisma db push
+     ```
+
+7. **Add Environment Variables in Vercel**
+   - Go to Project Settings → Environment Variables
+   - Add all variables from `.env.local`
+
+8. **Redeploy**
+   ```bash
+   vercel --prod
+   ```
+
+### Database Migrations
+
+After any schema changes:
+
+```bash
+# Generate Prisma client
+npx prisma generate
+
+# Push schema to database
+npx prisma db push
+
+# (Optional) Create migration
+npx prisma migrate dev --name your_migration_name
+```
 
 ## Roadmap
 
-### Phase 1 (Current)
+### Phase 1 ✅ (Current)
 - ✅ Voice recording interface
-- ✅ Mock transcription and analysis
+- ✅ OpenAI Whisper transcription integration
+- ✅ GPT-5 Nano AI analysis integration
+- ✅ Clerk authentication
+- ✅ Prisma + Postgres database
 - ✅ Dashboard with analytics
 - ✅ CRM integration framework
+- ✅ Vercel deployment ready
 
-### Phase 2
-- [ ] Real-time transcription integration
-- [ ] OpenAI GPT-4 analysis integration
+### Phase 2 (In Progress)
+- [ ] Database API routes for voice notes
+- [ ] Save notes to Postgres
+- [ ] User-specific note filtering
+- [ ] Real-time note updates
 - [ ] OAuth flows for CRM platforms
-- [ ] User authentication
 
 ### Phase 3
-- [ ] Meeting summaries
+- [ ] Meeting summaries and transcripts
 - [ ] Competitor tracking dashboard
 - [ ] Team analytics for managers
-- [ ] Mobile app (React Native)
+- [ ] Webhooks for CRM sync
+- [ ] Mobile-responsive improvements
 
 ### Phase 4
+- [ ] Mobile app (React Native)
 - [ ] Opportunity intelligence predictions
 - [ ] Pipeline forecasting
 - [ ] Custom analysis rules
 - [ ] Multi-language support
+- [ ] Voice note sharing
 
 ## Business Model
 

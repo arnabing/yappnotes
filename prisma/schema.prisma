@@ -1,0 +1,194 @@
+// Prisma Schema for Field Intel Voice Notes CRM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model (synced with Clerk)
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  role      Role     @default(REP)
+  team      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  voiceNotes    VoiceNote[]
+  crmConnections CRMConnection[]
+
+  @@index([clerkId])
+  @@index([email])
+}
+
+enum Role {
+  REP
+  MANAGER
+  ADMIN
+}
+
+// Voice Note model
+model VoiceNote {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title          String
+  audioUrl       String
+  transcription  String   @db.Text
+
+  // Analysis data stored as JSON
+  sentimentScore     Float?
+  sentiment          String?
+  confidenceScore    Float?
+  dealStage          String?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  buyingSignals      BuyingSignal[]
+  actionItems        ActionItem[]
+  keyPoints          KeyPoint[]
+  competitorMentions CompetitorMention[]
+  crmIntegration     CRMIntegration?
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// Buying Signal (BANT)
+model BuyingSignal {
+  id           String    @id @default(cuid())
+  voiceNoteId  String
+  voiceNote    VoiceNote @relation(fields: [voiceNoteId], references: [id], onDelete: Cascade)
+
+  signal       String    @db.Text
+  confidence   Float
+  category     BANTCategory
+
+  createdAt    DateTime  @default(now())
+
+  @@index([voiceNoteId])
+}
+
+enum BANTCategory {
+  BUDGET
+  AUTHORITY
+  NEED
+  TIMELINE
+}
+
+// Action Item
+model ActionItem {
+  id          String    @id @default(cuid())
+  voiceNoteId String
+  voiceNote   VoiceNote @relation(fields: [voiceNoteId], references: [id], onDelete: Cascade)
+
+  task        String    @db.Text
+  priority    Priority
+  dueDate     DateTime?
+  completed   Boolean   @default(false)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([voiceNoteId])
+  @@index([completed])
+  @@index([dueDate])
+}
+
+enum Priority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+// Key Point
+model KeyPoint {
+  id          String    @id @default(cuid())
+  voiceNoteId String
+  voiceNote   VoiceNote @relation(fields: [voiceNoteId], references: [id], onDelete: Cascade)
+
+  point       String    @db.Text
+
+  createdAt   DateTime  @default(now())
+
+  @@index([voiceNoteId])
+}
+
+// Competitor Mention
+model CompetitorMention {
+  id          String    @id @default(cuid())
+  voiceNoteId String
+  voiceNote   VoiceNote @relation(fields: [voiceNoteId], references: [id], onDelete: Cascade)
+
+  competitor  String
+  context     String    @db.Text
+  sentiment   String
+
+  createdAt   DateTime  @default(now())
+
+  @@index([voiceNoteId])
+  @@index([competitor])
+}
+
+// CRM Integration
+model CRMIntegration {
+  id             String    @id @default(cuid())
+  voiceNoteId    String    @unique
+  voiceNote      VoiceNote @relation(fields: [voiceNoteId], references: [id], onDelete: Cascade)
+
+  crmType        CRMType
+  contactId      String?
+  opportunityId  String?
+  syncedAt       DateTime
+  status         SyncStatus
+  errorMessage   String?   @db.Text
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([voiceNoteId])
+  @@index([status])
+}
+
+enum CRMType {
+  SALESFORCE
+  HUBSPOT
+  PIPEDRIVE
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+// CRM Connection (per user)
+model CRMConnection {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  crmType       CRMType
+  connected     Boolean  @default(false)
+  accessToken   String?  @db.Text
+  refreshToken  String?  @db.Text
+  instanceUrl   String?
+  expiresAt     DateTime?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, crmType])
+  @@index([userId])
+}

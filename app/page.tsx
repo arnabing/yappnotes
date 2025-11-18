@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useUser, UserButton } from "@clerk/nextjs";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { StatsOverview } from "@/components/dashboard/stats-overview";
 import { RecentNotes } from "@/components/dashboard/recent-notes";
 import { NoteDetail } from "@/components/dashboard/note-detail";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { mockNotes, mockDashboardStats, mockUser } from "@/lib/mock-data";
+import { mockNotes, mockDashboardStats } from "@/lib/mock-data";
 import { VoiceNote } from "@/lib/types";
 import { transcriptionService } from "@/lib/services/transcription";
 import { aiAnalysisService } from "@/lib/services/ai-analysis";
@@ -16,12 +17,24 @@ import { Mic, LayoutDashboard, Settings, Loader2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function Home() {
+  const { user, isLoaded } = useUser();
   const [selectedNote, setSelectedNote] = useState<VoiceNote | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [notes, setNotes] = useState<VoiceNote[]>(mockNotes);
   const [showRecorder, setShowRecorder] = useState(false);
 
+  // Show loading state while user data loads
+  if (!isLoaded) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   const handleRecordingComplete = async (audioBlob: Blob) => {
+    if (!user) return;
+
     setIsProcessing(true);
     setShowRecorder(false);
 
@@ -37,7 +50,7 @@ export default function Home() {
       // Step 3: Create new note
       const newNote: VoiceNote = {
         id: `note-${Date.now()}`,
-        userId: mockUser.id,
+        userId: user.id,
         title: `Voice Note - ${new Date().toLocaleDateString()}`,
         audioUrl: URL.createObjectURL(audioBlob),
         transcription: transcriptionResult.text,
@@ -85,11 +98,12 @@ export default function Home() {
                 <p className="text-sm text-muted-foreground">Voice Notes CRM</p>
               </div>
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-4">
               <div className="text-right">
-                <div className="text-sm font-medium">{mockUser.name}</div>
-                <div className="text-xs text-muted-foreground">{mockUser.team}</div>
+                <div className="text-sm font-medium">{user?.fullName || user?.emailAddresses[0]?.emailAddress}</div>
+                <div className="text-xs text-muted-foreground">Sales Rep</div>
               </div>
+              <UserButton afterSignOutUrl="/sign-in" />
             </div>
           </div>
         </div>
@@ -189,29 +203,30 @@ export default function Home() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {mockUser.crmConnections.map((connection) => (
+                {[
+                  { type: "salesforce", name: "Salesforce", connected: false },
+                  { type: "hubspot", name: "HubSpot", connected: false },
+                  { type: "pipedrive", name: "Pipedrive", connected: false },
+                ].map((crm) => (
                   <div
-                    key={connection.crmType}
+                    key={crm.type}
                     className="flex items-center justify-between p-4 border rounded-lg"
                   >
                     <div className="flex items-center space-x-3">
                       <div className="h-10 w-10 rounded bg-primary/10 flex items-center justify-center">
                         <span className="text-sm font-semibold text-primary">
-                          {connection.crmType.charAt(0).toUpperCase()}
+                          {crm.name.charAt(0)}
                         </span>
                       </div>
                       <div>
-                        <div className="font-medium">
-                          {connection.crmType.charAt(0).toUpperCase() +
-                            connection.crmType.slice(1)}
-                        </div>
+                        <div className="font-medium">{crm.name}</div>
                         <div className="text-sm text-muted-foreground">
-                          {connection.connected ? "Connected" : "Not connected"}
+                          {crm.connected ? "Connected" : "Not connected"}
                         </div>
                       </div>
                     </div>
-                    <Button variant={connection.connected ? "outline" : "default"}>
-                      {connection.connected ? "Disconnect" : "Connect"}
+                    <Button variant={crm.connected ? "outline" : "default"}>
+                      {crm.connected ? "Disconnect" : "Connect"}
                     </Button>
                   </div>
                 ))}

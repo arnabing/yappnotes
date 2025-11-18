@@ -1,20 +1,17 @@
-import { NoteAnalysis, BuyingSignal, ActionItem, CompetitorMention } from "../types";
+import OpenAI from "openai";
+import { NoteAnalysis, BuyingSignal, ActionItem } from "../types";
 
 /**
  * AI Analysis Service
  *
- * This service analyzes transcribed text to extract:
+ * Uses OpenAI GPT-5 Nano for cost-effective sales intelligence analysis
+ * Extracts:
  * - Sentiment analysis
  * - Buying signals (BANT: Budget, Authority, Need, Timeline)
  * - Action items and follow-ups
  * - Key points and summary
  * - Competitor mentions
  * - Deal stage prediction
- *
- * For production, integrate with:
- * - OpenAI GPT-4
- * - Anthropic Claude
- * - Custom fine-tuned models
  */
 
 export interface AnalysisRequest {
@@ -26,58 +23,135 @@ export interface AnalysisRequest {
   };
 }
 
-export class AIAnalysisService {
-  private apiKey: string;
+interface AIAnalysisResponse {
+  sentiment: "positive" | "neutral" | "negative";
+  sentimentScore: number;
+  buyingSignals: Array<{
+    signal: string;
+    confidence: number;
+    category: "budget" | "authority" | "need" | "timeline";
+  }>;
+  actionItems: Array<{
+    task: string;
+    priority: "high" | "medium" | "low";
+    dueDate?: string;
+  }>;
+  keyPoints: string[];
+  competitorMentions: Array<{
+    competitor: string;
+    context: string;
+    sentiment: "positive" | "neutral" | "negative";
+  }>;
+  dealStage?: string;
+  confidenceScore: number;
+}
 
-  constructor(apiKey?: string) {
-    this.apiKey = apiKey || process.env.NEXT_PUBLIC_OPENAI_API_KEY || "";
+export class AIAnalysisService {
+  private openai: OpenAI | null;
+  private model: string;
+
+  constructor() {
+    const apiKey = process.env.NEXT_PUBLIC_OPENAI_API_KEY;
+    this.openai = apiKey ? new OpenAI({ apiKey, dangerouslyAllowBrowser: true }) : null;
+    this.model = process.env.OPENAI_ANALYSIS_MODEL || "gpt-5-nano-2025-08-07";
   }
 
   /**
-   * Analyze transcription text and extract insights
+   * Analyze transcription text and extract insights using GPT-5 Nano
    */
   async analyze(request: AnalysisRequest): Promise<NoteAnalysis> {
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (!this.openai) {
+      console.warn("OpenAI API key not configured, using mock analysis");
+      return this.mockAnalysis(request.transcription);
+    }
 
-    // In production, this would call an AI API:
-    /*
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4-turbo-preview',
+    try {
+      const systemPrompt = `You are a sales intelligence AI assistant specializing in analyzing sales conversations.
+
+Analyze the following sales conversation and extract:
+1. Overall sentiment (positive/neutral/negative) and score (0-1)
+2. Buying signals based on BANT framework (Budget, Authority, Need, Timeline)
+3. Action items with priorities (high/medium/low)
+4. Key points from the conversation
+5. Any competitor mentions with context
+6. Predicted deal stage (Discovery, Qualification, Proposal, Negotiation, Closed Won, Closed Lost)
+7. Overall confidence score (0-1) for the analysis
+
+Return ONLY a valid JSON object matching this exact structure:
+{
+  "sentiment": "positive" | "neutral" | "negative",
+  "sentimentScore": number between 0-1,
+  "buyingSignals": [
+    {
+      "signal": "description of the signal",
+      "confidence": number between 0-1,
+      "category": "budget" | "authority" | "need" | "timeline"
+    }
+  ],
+  "actionItems": [
+    {
+      "task": "description of task",
+      "priority": "high" | "medium" | "low",
+      "dueDate": "ISO date string or null"
+    }
+  ],
+  "keyPoints": ["string array of key points"],
+  "competitorMentions": [
+    {
+      "competitor": "competitor name",
+      "context": "what was said about them",
+      "sentiment": "positive" | "neutral" | "negative"
+    }
+  ],
+  "dealStage": "Discovery" | "Qualification" | "Proposal" | "Negotiation" | "Closed Won" | "Closed Lost",
+  "confidenceScore": number between 0-1
+}`;
+
+      const completion = await this.openai.chat.completions.create({
+        model: this.model,
         messages: [
           {
-            role: 'system',
-            content: `You are a sales intelligence assistant. Analyze the following sales conversation and extract:
-              1. Overall sentiment (positive/neutral/negative) and score (0-1)
-              2. Buying signals (BANT framework)
-              3. Action items with priorities
-              4. Key points
-              5. Competitor mentions
-              6. Predicted deal stage
-
-              Return the analysis in structured JSON format.`
+            role: "system",
+            content: systemPrompt,
           },
           {
-            role: 'user',
-            content: request.transcription
-          }
+            role: "user",
+            content: request.transcription,
+          },
         ],
-        response_format: { type: 'json_object' }
-      }),
-    });
+        response_format: { type: "json_object" },
+        temperature: 0.3, // Lower temperature for more consistent analysis
+      });
 
-    const data = await response.json();
-    return JSON.parse(data.choices[0].message.content);
-    */
+      const content = completion.choices[0]?.message?.content;
+      if (!content) {
+        throw new Error("No response from AI");
+      }
 
-    // Mock analysis for demo purposes
-    return this.mockAnalysis(request.transcription);
+      const analysis: AIAnalysisResponse = JSON.parse(content);
+
+      // Convert to NoteAnalysis format
+      return {
+        sentiment: analysis.sentiment,
+        sentimentScore: analysis.sentimentScore,
+        buyingSignals: analysis.buyingSignals,
+        actionItems: analysis.actionItems.map((item, idx) => ({
+          id: `action-${Date.now()}-${idx}`,
+          task: item.task,
+          priority: item.priority,
+          dueDate: item.dueDate ? new Date(item.dueDate) : undefined,
+          completed: false,
+        })),
+        keyPoints: analysis.keyPoints,
+        competitorMentions: analysis.competitorMentions,
+        dealStage: analysis.dealStage,
+        confidenceScore: analysis.confidenceScore,
+      };
+    } catch (error) {
+      console.error("AI Analysis error:", error);
+      console.warn("Falling back to mock analysis");
+      return this.mockAnalysis(request.transcription);
+    }
   }
 
   /**
@@ -269,7 +343,7 @@ export class AIAnalysisService {
    * Check if the service is properly configured
    */
   isConfigured(): boolean {
-    return !!this.apiKey;
+    return !!this.openai;
   }
 }
 
